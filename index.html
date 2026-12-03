@@ -26,6 +26,7 @@ p.path { color: var(--sub); font-size: 14px; word-break: break-all; }
 // パスは # より後ろに載せるので、このページの置き場 (サーバー) には送られない。
 // iPhone・iPad は iCloud の CC vault、Mac は workspace vault で開く (どちらも同じ相対パス)。
 function route() {
+  resetClose();
   var raw = location.hash.slice(1);
   var path;
   try { path = decodeURIComponent(raw); } catch (e) { path = raw; }
@@ -44,8 +45,35 @@ function route() {
   btn.style.display = "";
   btn.href = uri;
   label.textContent = path;
+  launched = true;
   location.href = uri;
 }
+
+// Obsidian に渡し終わったらこのタブを閉じる (2026-12-03 追加)。
+// 「渡し終わった」= 渡した後にこのページから一度離れた (Mac は Obsidian が前に出て窓が非アクティブ、iPhone は Safari が裏に回る)。
+// 閉じるのは「離れた後に戻ってきた時」か「裏に回った時」。離れた瞬間に閉じないのは、Safari の「Obsidian を開くことを
+// 許可しますか」の確認でも窓が非アクティブになり、確認の途中でタブを消してしまうため。
+// 確認で「キャンセル」を選んだ時も戻った時に閉じる (Obsidian からの成功通知は無く区別できない。開き直しはチャットのリンクから)。
+// 閉じるのは 1 回の試行につき 1 回だけ。ブラウザが断った時 (既存のタブで開いた等) は案内の文字が残る。
+// 2026-12-03 Codex review で、閉じる処理の繰り返し・文言タイマーの遅れを指摘され、1 回限りにして文言は閉じる前に出す形にした。
+var launched = false, left = false, closing = false;
+function resetClose() { launched = false; left = false; closing = false; }
+function closeTab() {
+  if (closing) return;
+  closing = true;
+  document.getElementById("path").textContent =
+    "このタブは閉じて構いません (開かなかった時は上のボタンを押してください)";
+  window.close();
+}
+window.addEventListener("blur", function () { if (launched) left = true; });
+window.addEventListener("focus", function () { if (launched && left) closeTab(); });
+document.addEventListener("visibilitychange", function () {
+  if (!launched) return;
+  // 裏に回った瞬間に一度試す (iPhone は止められて効かないことがあるので、1 回限りの分は戻った時に取っておく)
+  if (document.visibilityState === "hidden") { left = true; window.close(); }
+  else if (left) closeTab();
+});
+document.getElementById("open").addEventListener("click", function () { resetClose(); launched = true; });
 window.addEventListener("hashchange", route);
 route();
 </script>
